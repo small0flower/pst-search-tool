@@ -209,7 +209,7 @@
   <span class="tag">使 用 說 明 書</span>
   <h1>Outlook PST 搜尋工具</h1>
   <p class="sub">安裝 · 掛載 PST · 建立索引 · 搜尋郵件</p>
-  <div class="meta"><span>版本：v1.3.1</span><span>適用：Windows 7 SP1 / 10 / 11</span><span>Outlook 2007 以上</span></div>
+  <div class="meta"><span>版本：v1.4.0</span><span>適用：Windows 7 SP1 / 10 / 11</span><span>Outlook 2007 以上</span></div>
 </div>
 
 <div class="toc">
@@ -219,7 +219,7 @@
   <div><b>4</b>　介面總覽</div>
   <div><b>5</b>　選擇郵件來源（目前 PST / 外掛 PST）</div>
   <div><b>6</b>　選擇資料夾</div>
-  <div><b>7</b>　建立索引</div>
+  <div><b>7</b>　建立索引（含啟動時自動更新）</div>
   <div><b>8</b>　搜尋郵件</div>
   <div><b>9</b>　結果操作（開啟、排序、匯出、統計）</div>
   <div><b>10</b>　語言切換（繁體 / 简体）</div>
@@ -247,7 +247,7 @@
   <div class="num"><span class="dot">1</span></div>
   <div class="body">
     <h3>下載安裝程式</h3>
-    <p>開啟發佈頁面 <code>https://github.com/small0flower/pst-search-tool/releases/latest</code>，下載 <b>PstSearchTool-Setup-1.3.1.exe</b>（免登入即可下載）。</p>
+    <p>開啟發佈頁面 <code>https://github.com/small0flower/pst-search-tool/releases/latest</code>，下載 <b>PstSearchTool-Setup-1.4.0.exe</b>（免登入即可下載）。</p>
   </div>
 </div>
 <div class="step">
@@ -274,7 +274,7 @@
   <tr><td>4. 搜尋條件</td><td>關鍵字、<span class="pill">搜尋</span><span class="pill">清除</span>、日期範圍、寄件者、資料夾篩選、<span class="pill">統計</span><span class="pill">匯出 CSV</span>。</td></tr>
   <tr><td>結果表格</td><td>欄位：日期、寄件者、主旨、資料夾、摘要、存放區、附件。雙擊某列＝於 Outlook 開啟原件。</td></tr>
   <tr><td>底部</td><td><span class="pill">建立/更新索引</span><span class="pill">完整重建索引</span><span class="pill">取消</span>、進度條與狀態列。</td></tr>
-  <tr><td>選單列</td><td><b>檔案</b>（結束）、<b>工具</b>（重新整理來源、語言）、<b>說明</b>（關於、複製診斷資訊）。</td></tr>
+  <tr><td>選單列</td><td><b>檔案</b>（結束）、<b>工具</b>（重新整理來源、啟動時自動建立/更新索引、語言）、<b>說明</b>（關於、複製診斷資訊）。</td></tr>
 </table>
 
 <h2>5　選擇郵件來源</h2>
@@ -317,6 +317,16 @@
 </ul>
 <div class="note"><b>重要：</b>索引的範圍＝「最後一次按下『建立/更新索引』時勾選的資料夾」。<b>取消勾選某資料夾後，必須再按一次「建立/更新索引」</b>，該資料夾才會從索引移除、搜尋才不會再找到。</div>
 
+<h3>啟動時自動建立／更新索引（選用）</h3>
+<p>開啟後，<b>每次啟動程式都會自動檢查並更新索引</b>，不必每次手動按「建立/更新索引」。開啟方式：選單 <b>工具 → 啟動時自動建立/更新索引</b>（勾選＝開啟；再點一次取消勾選＝關閉，設定會記住）。</p>
+<ul>
+  <li>啟動後會先讀取 Outlook 的郵件來源，再自動以<b>增量方式</b>檢查：只重讀有變化的資料夾，未變更的略過。</li>
+  <li>自動更新時<b>不會跳出確認視窗</b>；想中止可按底部 <span class="pill">取消</span>，已完成的資料夾索引會保留。</li>
+  <li>若啟動時沒有勾選任何存放區，會自動略過並在狀態列提示。</li>
+  <li>索引範圍仍以「最後一次勾選的資料夾」為準；第一次使用或郵件大幅變動時，仍建議手動按一次 <span class="pill">完整重建索引</span>。</li>
+  <li>此功能只在<b>啟動程式時</b>檢查一次；程式開著期間收到的信不會自動偵測，需要時請再按 <span class="pill">建立/更新索引</span>。</li>
+</ul>
+
 <h2>8　搜尋郵件</h2>
 <table>
   <tr><th style="width:24%">條件</th><th>說明</th></tr>
@@ -342,6 +352,7 @@
 <h2>11　常見問題</h2>
 <table>
   <tr><th style="width:36%">狀況</th><th>處理</th></tr>
+  <tr><td>不想每次手動按建立索引</td><td>選單 <b>工具 → 啟動時自動建立/更新索引</b> 勾選即可；之後每次啟動程式會自動增量更新。</td></tr>
   <tr><td>剛收到的新信搜尋不到</td><td>再按 <span class="pill">建立/更新索引</span>。</td></tr>
   <tr><td>取消勾選的資料夾還是搜得到</td><td>再按 <span class="pill">建立/更新索引</span>，索引才會更新。 （或按 <span class="pill">完整重建索引</span>）</td></tr>
   <tr><td>看不到某個 PST</td><td>按 <span class="pill">重新整理來源</span>；外掛 PST 需先 <span class="pill">瀏覽…</span> 掛載。</td></tr>
@@ -354,6 +365,7 @@
 <h2>12　注意事項與限制</h2>
 <ul>
   <li>只搜尋<b>已建立索引</b>的郵件（最後一次建立索引時勾選的資料夾範圍）。</li>
+  <li>「啟動時自動建立/更新索引」僅於<b>啟動程式時</b>執行一次，不是背景即時監控；程式執行中新增的郵件需手動再按「建立/更新索引」。</li>
   <li>單一字元查詢會較慢（仍可搜尋）。</li>
   <li>介面文字僅在繁體／簡體之間切換；搜尋的郵件內容維持原樣。</li>
   <li>索引與設定都只會留在本機，不會上傳。</li>
@@ -361,7 +373,7 @@
 </ul>
 
 <div class="footer">
-  Outlook PST 搜尋工具 v1.3.1 使用說明 · 下載與版本資訊：<code>https://github.com/small0flower/pst-search-tool/releases</code>
+  Outlook PST 搜尋工具 v1.4.0 使用說明 · 下載與版本資訊：<code>https://github.com/small0flower/pst-search-tool/releases</code>
 </div>
 
 </body>

@@ -38,6 +38,9 @@ namespace PstSearchTool.Config
         /// <summary>介面語言："zh-TW"（繁體） / "zh-CN"（簡體）。</summary>
         public string Language = "zh-TW";
 
+        /// <summary>啟動程式時自動建立/更新索引（只做增量比對，不跳確認視窗）。</summary>
+        public bool AutoIndexOnStartup;
+
         public string DbPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "PstSearchTool", "index.db");

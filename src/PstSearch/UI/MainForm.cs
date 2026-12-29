@@ -35,6 +35,12 @@ namespace PstSearchTool.UI
         private Button _btnAllStores;
         private Button _btnClearStores;
         private bool _loadingStores;
+        // 啟動時自動建立/更新索引
+        private System.Windows.Forms.Timer _autoIndexTimer;
+        private bool _autoIndexPending;
+        private bool _autoIndexOnNextRefresh;
+        private bool _treeLoading;
+        private int _autoIndexTicks;
         // 右側搜尋條件
         private TextBox _txtKeyword;
         private Button _btnSearch;
@@ -251,6 +257,16 @@ namespace PstSearchTool.UI
             var mRefresh = new ToolStripMenuItem("重新整理來源");
             mRefresh.Click += (s, e) => RefreshStores();
             mTools.DropDownItems.Add(mRefresh);
+            var mAutoIndex = new ToolStripMenuItem("啟動時自動建立/更新索引") { CheckOnClick = true, Checked = _settings.AutoIndexOnStartup };
+            mAutoIndex.Click += (s, e) =>
+            {
+                _settings.AutoIndexOnStartup = mAutoIndex.Checked;
+                Settings.Save(_settings);
+                _lblStatus.Text = Lang.T(_settings.AutoIndexOnStartup
+                    ? "啟動時自動建立/更新索引：已開啟。"
+                    : "啟動時自動建立/更新索引：已關閉。");
+            };
+            mTools.DropDownItems.Add(mAutoIndex);
             LanguageMenu(mTools);
             var mHelp = new ToolStripMenuItem("說明");
             var mAbout = new ToolStripMenuItem("關於");
@@ -302,6 +318,10 @@ namespace PstSearchTool.UI
             _grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) OpenSelected(); };
             _grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && _grid.SelectedRows.Count > 0) { e.Handled = true; OpenSelected(); } };
             _grid.CellPainting += Grid_CellPainting;
+
+            // 啟動時自動索引：等存放區 / 資料夾樹載入完成後再啟動（僅啟動時一次）
+            _autoIndexTimer = new System.Windows.Forms.Timer { Interval = 700 };
+            _autoIndexTimer.Tick += AutoIndexTimer_Tick;
         }
 
         // ------------------------------------------------------------------ 生命週期
@@ -412,6 +432,7 @@ namespace PstSearchTool.UI
                 return;
             }
             StartupLog.Log("視窗已顯示，開始載入郵件來源");
+            _autoIndexOnNextRefresh = _settings.AutoIndexOnStartup;
             RefreshStores();
         }
 
@@ -768,11 +789,17 @@ namespace PstSearchTool.UI
                             _lblStatus.Text = "Outlook 設定檔中沒有可用的郵件存放區。";
                         SetBusy(false, "就緒");
                         SelectFirstCheckedStore();
+                        if (_autoIndexOnNextRefresh)
+                        {
+                            _autoIndexOnNextRefresh = false;
+                            ArmAutoIndexOnStartup();
+                        }
                     });
                 }
                 catch (Exception ex)
                 {
                     StartupLog.LogException("RefreshStores 失敗", ex);
+                    _autoIndexOnNextRefresh = false;
                     Ui(() => { Err("讀取 Outlook 失敗：" + ex.Message); SetBusy(false, "就緒"); });
                 }
             });
@@ -844,6 +871,7 @@ namespace PstSearchTool.UI
 
         private void LoadTree(StoreInfo store)
         {
+            _treeLoading = true;
             _tvFolders.Nodes.Clear();
             _currentTreeStoreId = store.StoreId;
             _lblStatus.Text = "正在讀取資料夾…";
@@ -890,6 +918,7 @@ namespace PstSearchTool.UI
                     }
                     _tvFolders.EndUpdate();
                     _loadingTree = false;
+                    _treeLoading = false;
                     _lblStatus.Text = err != null ? "讀取資料夾失敗：" + err : "資料夾已載入。";
                 });
             });
@@ -1015,10 +1044,45 @@ namespace PstSearchTool.UI
             return st.SelectedFolders.Select(DecodeFolder).ToList();
         }
 
+        // ------------------------------------------------------------------ 啟動時自動索引
+        private void ArmAutoIndexOnStartup()
+        {
+            if (!_settings.AutoIndexOnStartup || _autoIndexPending) return;
+            _autoIndexPending = true;
+            _autoIndexTicks = 0;
+            _autoIndexTimer.Stop();
+            _autoIndexTimer.Start();
+        }
+
+        private void AutoIndexTimer_Tick(object sender, EventArgs e)
+        {
+            if (!_autoIndexPending) { _autoIndexTimer.Stop(); return; }
+            if (_busy) return;                        // 使用者已手動開始動作 → 等它結束
+            _autoIndexTicks++;
+            if ((_treeLoading || _tvFolders.Nodes.Count == 0) && _autoIndexTicks < 20)
+                return;                               // 等資料夾樹載入（最多等約 14 秒）
+            _autoIndexTimer.Stop();
+            _autoIndexPending = false;
+            if (_db == null) return;
+            if (GetCheckedStores().Count == 0)
+            {
+                _lblStatus.Text = Lang.T("未勾選郵件來源，略過啟動時自動建立索引。");
+                return;
+            }
+            StartupLog.Log("啟動時自動建立/更新索引");
+            StartIndex(false, true);
+        }
+
         // ------------------------------------------------------------------ 索引
-        private void StartIndex(bool rebuild)
+        private void StartIndex(bool rebuild, bool auto = false)
         {
             if (_db == null) { Err("索引資料庫不可用。"); return; }
+            if (!auto && _autoIndexPending)
+            {
+                // 使用者手動按下索引 → 取消尚未啟動的「啟動時自動索引」
+                _autoIndexPending = false;
+                _autoIndexTimer.Stop();
+            }
             SaveCurrentTreeChecks();
             var stores = GetCheckedStores();
             if (stores.Count == 0) { Err("請先在「郵件來源」勾選至少一個存放區。"); return; }
@@ -1045,7 +1109,7 @@ namespace PstSearchTool.UI
                 return;
             }
 
-            if (!_settings.HintShown)
+            if (!auto && !_settings.HintShown)
             {
                 MessageBox.Show(this,
                     "首次建立索引前的小提醒：\n\n" +
@@ -1059,13 +1123,13 @@ namespace PstSearchTool.UI
             string skipMsg = defaulted.Count > 0
                 ? "\n（未設定資料夾的存放區將使用預設：收件匣＋寄件匣 → " + string.Join("、", defaulted.Select(x => x.DisplayName)) + "）"
                 : "";
-            if (MessageBox.Show(this,
+            if (!auto && MessageBox.Show(this,
                 "開始建立/更新索引？（" + plan.Count + " 個存放區）" + skipMsg,
                 "確認", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
-            SetBusy(true, "正在建立索引…", true);
+            SetBusy(true, auto ? Lang.T("啟動時自動建立/更新索引…") : "正在建立索引…", true);
             var db = _db;
             Task.Run(() =>
             {
