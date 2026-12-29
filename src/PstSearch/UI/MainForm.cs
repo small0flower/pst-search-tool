@@ -407,11 +407,36 @@ namespace PstSearchTool.UI
             {
                 StartupLog.Log("UI 測試模式：不連線 Outlook");
                 _lblStatus.Text = "UI 測試模式（未連線 Outlook）";
+                FillUiTestResults();
                 WriteUiTestDiag();
                 return;
             }
             StartupLog.Log("視窗已顯示，開始載入郵件來源");
             RefreshStores();
+        }
+
+        /// <summary>UI 測試模式：填入假結果以驗證表格反白繪製。</summary>
+        private void FillUiTestResults()
+        {
+            var list = new List<SearchResultItem>();
+            for (int i = 0; i < 6; i++)
+            {
+                list.Add(new SearchResultItem
+                {
+                    ReceivedTime = "2026-08-2" + i + " 10:00:00",
+                    FromName = "Johnson " + (i % 2 == 0 ? "測試" : "Wang"),
+                    FromEmail = "johnson" + i + "@example.com",
+                    Subject = "RE: 測試 訂單確認 #" + i + " johnson",
+                    FolderPath = i % 2 == 0 ? "收件匣" : "寄件匣",
+                    Snippet = "…內容 johnson 測試 反白效果 " + i + "…",
+                    StoreName = "2026_test",
+                    Attachments = i % 2 == 0 ? "image001.png; report.pdf" : "",
+                    EntryId = "E" + i,
+                    StoreId = "S1"
+                });
+            }
+            _highlightTerms = BuildHighlightTerms(new[] { "johnson", "測試" }, "johnson");
+            PopulateGrid(list);
         }
 
         /// <summary>UI 測試模式：CI 畫面驗證用。</summary>
@@ -1258,36 +1283,71 @@ namespace PstSearchTool.UI
             string text = e.FormattedValue as string;
             if (string.IsNullOrEmpty(text)) return;
             var ranges = FindMatchRanges(text, terms);
-            if (ranges.Count == 0) return;
+            if (ranges.Count == 0) return;   // 沒命中→維持預設繪製
+            var g = e.Graphics;
+            if (g == null) return;
             try
             {
-                e.Paint(e.CellBounds, e.PaintParts); // 先照預設繪製整個儲存格
-                var g = e.Graphics;
-                if (g == null) return;
-                var font = e.CellStyle.Font ?? _grid.Font;
-                var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
-                            TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis;
-                int left = e.CellBounds.Left + 2 + e.CellStyle.Padding.Left;
-                int right = e.CellBounds.Right - 2 - e.CellStyle.Padding.Right;
-                var sz = TextRenderer.MeasureText(text, font, new Size(int.MaxValue, int.MaxValue), flags);
-                int top = e.CellBounds.Top + Math.Max(0, (e.CellBounds.Height - sz.Height) / 2);
+                var style = e.CellStyle;
+                bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
+                Color fore = selected ? style.SelectionForeColor : style.ForeColor;
+                var font = style.Font ?? _grid.DefaultCellStyle.Font ?? _grid.Font;
+                var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+
+                e.PaintBackground(e.CellBounds, true);
+                e.Paint(e.CellBounds, DataGridViewPaintParts.Border);
+
+                int left = e.CellBounds.Left + 2 + style.Padding.Left;
+                int right = e.CellBounds.Right - 2 - style.Padding.Right;
+                var lineH = TextRenderer.MeasureText("Ag", font, new Size(int.MaxValue, int.MaxValue), flags).Height;
+                int top = e.CellBounds.Top + Math.Max(0, (e.CellBounds.Height - lineH) / 2);
+
+                var saved = g.Save();
+                g.SetClip(new Rectangle(e.CellBounds.Left, e.CellBounds.Top, e.CellBounds.Width, e.CellBounds.Height));
+                int cursor = 0;
+                int x = left;
+                bool truncated = false;
                 using (var hl = new SolidBrush(Color.FromArgb(255, 235, 59)))
                 {
                     foreach (var r in ranges)
                     {
-                        int px = TextRenderer.MeasureText(text.Substring(0, r.Start), font, new Size(int.MaxValue, int.MaxValue), flags).Width;
-                        int w = TextRenderer.MeasureText(text.Substring(0, r.Start + r.Length), font, new Size(int.MaxValue, int.MaxValue), flags).Width - px;
-                        int x = left + px;
-                        if (x >= right) continue;
-                        w = Math.Min(w, right - x);
-                        if (w <= 0) continue;
-                        g.FillRectangle(hl, x, top - 1, w, sz.Height + 2);
-                        TextRenderer.DrawText(g, text.Substring(r.Start, r.Length), font, new Point(x, top), Color.Black, flags);
+                        if (r.Start > cursor)
+                        {
+                            string seg = text.Substring(cursor, r.Start - cursor);
+                            int wSeg = MeasureTextWidth(seg, font, flags);
+                            if (x + wSeg > right) { truncated = true; break; }
+                            TextRenderer.DrawText(g, seg, font, new Point(x, top), fore, flags);
+                            x += wSeg;
+                        }
+                        string mt = text.Substring(r.Start, r.Length);
+                        int wm = MeasureTextWidth(mt, font, flags);
+                        if (x + wm > right) { truncated = true; break; }
+                        g.FillRectangle(hl, x, top, wm, lineH);
+                        TextRenderer.DrawText(g, mt, font, new Point(x, top), Color.Black, flags);
+                        x += wm;
+                        cursor = r.Start + r.Length;
                     }
+                    if (!truncated && cursor < text.Length)
+                    {
+                        string tail = text.Substring(cursor);
+                        int wt = MeasureTextWidth(tail, font, flags);
+                        if (x + wt > right) truncated = true;
+                        else TextRenderer.DrawText(g, tail, font, new Point(x, top), fore, flags);
+                    }
+                    if (truncated)
+                        TextRenderer.DrawText(g, "…", font, new Point(x, top), fore, flags);
                 }
+                g.Restore(saved);
+
+                e.Paint(e.CellBounds, DataGridViewPaintParts.Focus);
                 e.Handled = true;
             }
             catch { /* 失敗時維持預設繪製 */ }
+        }
+
+        private static int MeasureTextWidth(string s, Font font, TextFormatFlags flags)
+        {
+            return TextRenderer.MeasureText(s, font, new Size(int.MaxValue, int.MaxValue), flags).Width;
         }
 
         // ------------------------------------------------------------------ 開啟郵件
