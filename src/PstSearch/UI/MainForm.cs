@@ -69,6 +69,7 @@ namespace PstSearchTool.UI
         private bool _backgroundIndex;   // 啟動時自動索引：背景執行（仍可搜尋）
         private ToolStripMenuItem _miRefresh;
         private ToolStripMenuItem _miAutoIndex;
+        private bool _searchResultShown;   // 目前狀態列顯示的是搜尋結果
         private bool _suppressSource;
         private string _currentTreeStoreId = "";
         private SplitContainer _sc;
@@ -1142,7 +1143,12 @@ namespace PstSearchTool.UI
                 try
                 {
                     var indexer = new Indexer(db);
-                    indexer.StatusChanged += (fp, msg) => Ui(() => _lblStatus.Text = "[" + fp + "] " + msg);
+                    indexer.StatusChanged += (fp, msg) => Ui(() =>
+                    {
+                        // 背景索引期間若狀態列正顯示搜尋結果，不要用索引進度蓋掉
+                        if (auto && _searchResultShown) return;
+                        _lblStatus.Text = "[" + fp + "] " + msg;
+                    });
                     indexer.FolderProgress += (fp, done, all) => Ui(() =>
                     {
                         if (all > 0)
@@ -1260,6 +1266,7 @@ namespace PstSearchTool.UI
             { Err("請輸入至少一個搜尋條件（關鍵字、寄件者或日期）。"); return; }
 
             _highlightTerms = BuildHighlightTerms(keywords, sender);
+            _searchResultShown = false;
             SetBusy(true, "搜尋中…");
             var db = _db;
             Task.Run(() =>
@@ -1282,6 +1289,7 @@ namespace PstSearchTool.UI
 
         private void PopulateGrid(List<SearchResultItem> results)
         {
+            _searchResultShown = true;
             _grid.Rows.Clear();
             foreach (var r in results)
             {
