@@ -7,6 +7,8 @@ Outlook 2007 的「即時搜尋」依賴舊版 Windows Desktop Search（WDS）�
 
 ---
 
+> 📘 使用說明書：[`docs/使用說明.html`](docs/使用說明.html)（另有 `docs/使用說明.pdf`）— 安裝、掛載 PST、建立索引、搜尋、匯出、常見問題。
+
 ## 功能
 
 - **兩種郵件來源**

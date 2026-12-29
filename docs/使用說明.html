@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Outlook PST 搜尋工具 — 使用說明</title>
+<style>
+  :root{
+    --sky-50:#F5FBFF;
+    --sky-100:#E8F6FF;
+    --sky-200:#CFEAF9;
+    --sky-300:#A9D9F2;
+    --sky-500:#63B6E5;
+    --sky-600:#3E97CC;
+    --sky-700:#2C7BAA;
+    --ink:#1F3B4D;
+    --ink-soft:#4E6B7B;
+    --line:#C9E4F4;
+  }
+  @page{
+    size:A4;
+    margin:16mm 15mm 16mm 15mm;
+    @bottom-center{
+      content:"Outlook PST 搜尋工具 使用說明  ·  " counter(page) " / " counter(pages);
+      font-size:8pt; color:#7FA6BB;
+    }
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    font-family:"Noto Sans CJK TC","Microsoft JhengHei","Noto Sans CJK SC",sans-serif;
+    color:var(--ink);
+    font-size:10.2pt;
+    line-height:1.75;
+    background:#FFFFFF;
+  }
+  .cover{
+    background:linear-gradient(135deg,#EAF7FF 0%,#F8FDFF 55%,#E4F4FE 100%);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:26pt 24pt 22pt 24pt;
+    margin-bottom:16pt;
+  }
+  .tag{
+    display:inline-block;
+    background:#FFFFFF;
+    color:var(--sky-700);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:2pt 10pt;
+    font-size:8.5pt;
+    letter-spacing:2px;
+  }
+  .cover h1{
+    margin:10pt 0 4pt 0;
+    font-size:26pt;
+    line-height:1.3;
+    color:#153A50;
+    letter-spacing:1px;
+  }
+  .cover .sub{
+    font-size:11.5pt;
+    color:var(--ink-soft);
+    margin:0 0 14pt 0;
+  }
+  .cover .meta{
+    font-size:8.8pt;
+    color:var(--sky-700);
+  }
+  .meta span{ margin-right:14pt; }
+  h2{
+    margin:20pt 0 8pt 0;
+    padding:5pt 10pt;
+    font-size:13pt;
+    color:#174A66;
+    background:linear-gradient(90deg,var(--sky-100),rgba(255,255,255,0));
+    border-left:6px solid var(--sky-500);
+    border-radius:4px;
+    page-break-after:avoid;
+  }
+  h3{
+    margin:12pt 0 4pt 0;
+    font-size:10.8pt;
+    color:var(--sky-700);
+    page-break-after:avoid;
+  }
+  p{ margin:4pt 0 8pt 0; }
+  ul,ol{ margin:4pt 0 8pt 0; padding-left:20pt; }
+  li{ margin:2pt 0; }
+  .card{
+    background:var(--sky-50);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:10pt 14pt;
+    margin:8pt 0 12pt 0;
+    page-break-inside:avoid;
+  }
+  .note{
+    background:#FAFDFF;
+    border-left:5px solid var(--sky-500);
+    border-radius:4px;
+    padding:7pt 12pt;
+    margin:8pt 0 12pt 0;
+    color:var(--ink-soft);
+    font-size:9.4pt;
+    page-break-inside:avoid;
+  }
+  .note b{ color:var(--sky-700); }
+  table{
+    width:100%;
+    border-collapse:collapse;
+    margin:8pt 0 14pt 0;
+    page-break-inside:avoid;
+    font-size:9.4pt;
+  }
+  th,td{
+    border:1px solid var(--line);
+    padding:5pt 8pt;
+    text-align:left;
+    vertical-align:top;
+  }
+  th{
+    background:var(--sky-100);
+    color:#174A66;
+    font-weight:600;
+  }
+  tr:nth-child(even) td{ background:#FBFEFF; }
+  .step{
+    display:table;
+    width:100%;
+    border:1px solid var(--line);
+    border-radius:12px;
+    background:#FFFFFF;
+    margin:10pt 0 14pt 0;
+    page-break-inside:avoid;
+  }
+  .step .num{
+    display:table-cell;
+    width:52pt;
+    vertical-align:top;
+    text-align:center;
+    padding-top:12pt;
+  }
+  .step .num .dot{
+    display:inline-block;
+    width:30pt; height:30pt;
+    line-height:30pt;
+    border-radius:50%;
+    background:var(--sky-200);
+    color:#0F5378;
+    font-weight:700;
+    font-size:13pt;
+  }
+  .step .body{
+    display:table-cell;
+    padding:10pt 14pt 10pt 2pt;
+  }
+  .step .body h3{ margin-top:0; }
+  .kbd{
+    display:inline-block;
+    border:1px solid var(--sky-300);
+    border-bottom-width:2px;
+    border-radius:4px;
+    background:#FFFFFF;
+    padding:0 5pt;
+    font-size:8.6pt;
+    color:var(--sky-700);
+    white-space:nowrap;
+  }
+  .pill{
+    display:inline-block;
+    background:var(--sky-100);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:1pt 9pt;
+    font-size:8.8pt;
+    color:var(--sky-700);
+    margin:1pt 2pt;
+  }
+  .grid2{ display:table; width:100%; border-spacing:8pt 0; margin:0 -8pt; }
+  .grid2 .col{ display:table-cell; width:50%; vertical-align:top; }
+  .toc{
+    background:var(--sky-50);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:10pt 18pt 10pt 16pt;
+    column-count:2;
+    column-gap:24pt;
+    font-size:9.4pt;
+    page-break-inside:avoid;
+  }
+  .toc div{ margin:2pt 0; color:var(--ink-soft); }
+  .toc b{ color:var(--sky-700); font-weight:600; }
+  .footer{
+    margin-top:18pt;
+    padding-top:8pt;
+    border-top:1px dashed var(--sky-300);
+    font-size:8.6pt;
+    color:#7FA6BB;
+  }
+  .small{ font-size:9pt; color:var(--ink-soft); }
+  .nowrap{ white-space:nowrap; }
+  code{ font-family:"DejaVu Sans Mono",Consolas,monospace; font-size:8.8pt; color:#2C7BAA; }
+</style>
+</head>
+<body>
+
+<!-- 封面 -->
+<div class="cover">
+  <span class="tag">使 用 說 明 書</span>
+  <h1>Outlook PST 搜尋工具</h1>
+  <p class="sub">安裝 · 掛載 PST · 建立索引 · 搜尋郵件</p>
+  <div class="meta"><span>版本：v1.3.1</span><span>適用：Windows 7 SP1 / 10 / 11</span><span>Outlook 2007 以上</span></div>
+</div>
+
+<div class="toc">
+  <div><b>1</b>　這個工具是什麼</div>
+  <div><b>2</b>　系統需求</div>
+  <div><b>3</b>　安裝步驟</div>
+  <div><b>4</b>　介面總覽</div>
+  <div><b>5</b>　選擇郵件來源（目前 PST / 外掛 PST）</div>
+  <div><b>6</b>　選擇資料夾</div>
+  <div><b>7</b>　建立索引</div>
+  <div><b>8</b>　搜尋郵件</div>
+  <div><b>9</b>　結果操作（開啟、排序、匯出、統計）</div>
+  <div><b>10</b>　語言切換（繁體 / 简体）</div>
+  <div><b>11</b>　常見問題</div>
+  <div><b>12</b>　注意事項與限制</div>
+</div>
+
+<h2>1　這個工具是什麼</h2>
+<p>Outlook 2007 的搜尋功能依賴舊版 Windows Desktop Search；Windows 10／11 已移除該元件，因此 Outlook 2007 的搜尋常會失效。本工具以獨立程式直接讀取 Outlook 的郵件存放區，<b>自行建立索引與搜尋</b>，找到的信件可一鍵在 Outlook 開啟原件。</p>
+<div class="card">
+  <b>本工具可以：</b>選擇目前 Outlook 設定檔中的 PST，或把外部 PST 掛載進 Outlook 後建立索引；用中文／英文關鍵字、日期、寄件者與資料夾篩選；結果反白標示；匯出 CSV；查看統計。
+</div>
+
+<h2>2　系統需求</h2>
+<table>
+  <tr><th style="width:28%">項目</th><th>需求</th></tr>
+  <tr><td>作業系統</td><td>Windows 7 SP1 / Windows 10 / Windows 11（32、64 位元皆可）</td></tr>
+  <tr><td>執行環境</td><td>.NET Framework 4.8（安裝程式會檢查，未安裝會提示）</td></tr>
+  <tr><td>Outlook</td><td>Outlook 2007 或更新版本（需已安裝並能開啟）</td></tr>
+  <tr><td>磁碟空間</td><td>依郵件量而定（索引資料存放於使用者設定檔目錄）</td></tr>
+</table>
+
+<h2>3　安裝步驟</h2>
+<div class="step">
+  <div class="num"><span class="dot">1</span></div>
+  <div class="body">
+    <h3>下載安裝程式</h3>
+    <p>開啟發佈頁面 <code>https://github.com/small0flower/pst-search-tool/releases/latest</code>，下載 <b>PstSearchTool-Setup-1.3.1.exe</b>（免登入即可下載）。</p>
+  </div>
+</div>
+<div class="step">
+  <div class="num"><span class="dot">2</span></div>
+  <div class="body">
+    <h3>執行安裝</h3>
+    <p>雙擊安裝程式，依指示完成。安裝於目前使用者目錄，<b>不需要系統管理員權限</b>。完成後可從桌面或開始功能表開啟「Outlook PST 搜尋工具」。</p>
+  </div>
+</div>
+<div class="step">
+  <div class="num"><span class="dot">3</span></div>
+  <div class="body">
+    <h3>第一次啟動</h3>
+    <p>程式會讀取 Outlook 的郵件存放區。首次建立索引前會提醒：<b>索引期間請保持 Outlook 開啟</b>；若 Outlook 跳出「程式嘗試存取…」安全性提示，請點選「允許」。</p>
+  </div>
+</div>
+
+<h2>4　介面總覽</h2>
+<table>
+  <tr><th style="width:26%">區塊</th><th>內容</th></tr>
+  <tr><td>頂端列</td><td><span class="pill">目前 Outlook 中的 PST</span><span class="pill">外掛 PST</span>切換來源模式；<span class="pill">瀏覽…</span>選擇外部 PST 資料夾；<span class="pill">重新整理來源</span>重新讀取；<span class="pill">複製診斷資訊</span>供除錯用。</td></tr>
+  <tr><td>2. 郵件來源</td><td>要索引的存放區清單（核取方塊）；下方有 <span class="pill">全選</span><span class="pill">取消</span>。</td></tr>
+  <tr><td>3. 資料夾</td><td>所選存放區的資料夾樹（核取方塊）；快速鈕 <span class="pill">收件匣</span><span class="pill">寄件匣</span><span class="pill">全選</span><span class="pill">清空</span>。</td></tr>
+  <tr><td>4. 搜尋條件</td><td>關鍵字、<span class="pill">搜尋</span><span class="pill">清除</span>、日期範圍、寄件者、資料夾篩選、<span class="pill">統計</span><span class="pill">匯出 CSV</span>。</td></tr>
+  <tr><td>結果表格</td><td>欄位：日期、寄件者、主旨、資料夾、摘要、存放區、附件。雙擊某列＝於 Outlook 開啟原件。</td></tr>
+  <tr><td>底部</td><td><span class="pill">建立/更新索引</span><span class="pill">完整重建索引</span><span class="pill">取消</span>、進度條與狀態列。</td></tr>
+  <tr><td>選單列</td><td><b>檔案</b>（結束）、<b>工具</b>（重新整理來源、語言）、<b>說明</b>（關於、複製診斷資訊）。</td></tr>
+</table>
+
+<h2>5　選擇郵件來源</h2>
+<h3>方式 A：目前 Outlook 中的 PST</h3>
+<p>維持預設勾選「目前 Outlook 中的 PST」，程式會列出 Outlook 設定檔內的所有郵件存放區。勾選要索引的存放區（可多選），下方 <span class="pill">全選</span><span class="pill">取消</span> 可一次勾選／取消全部存放區。勾選狀態會被記住。</p>
+<h3>方式 B：外掛 PST（掛載外部 .pst 檔）</h3>
+<ol>
+  <li>選「外掛 PST」→ 按 <span class="pill">瀏覽…</span>，選擇包含 .pst 檔案的資料夾（會掃描子資料夾）。</li>
+  <li>在跳出的清單中勾選要掛載的 .pst（可 <span class="pill">全選</span>／<span class="pill">全不選</span>），按確定。</li>
+  <li>確認後，這些 PST 會加入 Outlook 設定檔（畫面會提示），並出現在郵件來源清單中。</li>
+  <li>之後可依需要勾選要索引的存放區。</li>
+</ol>
+<div class="note"><b>提醒：</b>掛載的 PST 會出現在 Outlook 的資料夾清單中；之後可在 Outlook「檔案→資料檔管理」中移除。清除掛載不影響已建立的索引（但該來源的郵件將無法開啟）。</div>
+
+<h2>6　選擇資料夾</h2>
+<p>點選清單中的一個存放區，左側「3. 資料夾」會顯示其資料夾樹：</p>
+<ul>
+  <li>樹的<b>最上層節點是該存放區的根目錄</b>（例如「市場部資料夾」），其下為收件匣、寄件匣…等資料夾。</li>
+  <li><b>勾選資料夾＝該資料夾及其所有子資料夾</b>都會被索引。</li>
+  <li>若有些郵件直接放在根目錄（不是放在收件匣等子資料夾），請<b>勾選根目錄節點</b>；其郵件在結果表格的「資料夾」欄會顯示 <b>(最上層)</b>。</li>
+  <li>快速鈕：<span class="pill">收件匣</span><span class="pill">寄件匣</span>只勾選該分類；<span class="pill">全選</span>勾選全部；<span class="pill">清空</span>全部取消。</li>
+  <li>尚未設定過資料夾的存放區，在建立索引時會<b>自動使用預設：收件匣＋寄件匣</b>（若根目錄有郵件則也會包含根目錄）。</li>
+</ul>
+
+<h2>7　建立索引</h2>
+<div class="grid2">
+  <div class="col card">
+    <h3>建立/更新索引</h3>
+    <p>把勾選的資料夾內容讀入索引。已索引且未變更的資料夾會略過（增量），速度較快；<b>取消勾選的資料夾會從索引移除</b>。</p>
+  </div>
+  <div class="col card">
+    <h3>完整重建索引</h3>
+    <p>重新完整掃描所有勾選的資料夾（不採用增量略過）。第一次使用、懷疑索引有問題，或大量郵件變動時可使用。</p>
+  </div>
+</div>
+<ul>
+  <li>索引期間可隨時按 <span class="pill">取消</span>；已完成的資料夾會保留。</li>
+  <li>進度與狀態顯示於底部狀態列。</li>
+  <li>索引存放位置：<code>%APPDATA%\PstSearchTool\index.db</code>（設定檔 <code>config.xml</code> 同目錄）。</li>
+</ul>
+<div class="note"><b>重要：</b>索引的範圍＝「最後一次按下『建立/更新索引』時勾選的資料夾」。<b>取消勾選某資料夾後，必須再按一次「建立/更新索引」</b>，該資料夾才會從索引移除、搜尋才不會再找到。</div>
+
+<h2>8　搜尋郵件</h2>
+<table>
+  <tr><th style="width:24%">條件</th><th>說明</th></tr>
+  <tr><td>關鍵字</td><td>多個關鍵字以空白分隔，<b>全部都要符合（AND）</b>。中文<b>2 字元以上</b>可搜（子字串）；英文整詞、不分大小寫。</td></tr>
+  <tr><td>日期</td><td>勾選「日期」後啟用起訖範圍（預設為近 3 個月，可自行修改）。</td></tr>
+  <tr><td>寄件者</td><td>輸入寄件者姓名或 Email 的一部份（包含即可）。</td></tr>
+  <tr><td>資料夾</td><td>全部資料夾／收件匣／寄件匣／自訂（以左側資料夾樹勾選的資料夾為準）。</td></tr>
+</table>
+<p>按 <span class="pill">搜尋</span> 開始；<span class="pill">清除</span> 清空搜尋條件。結果最多顯示 <b>500 筆</b>，依日期新到舊排序。</p>
+<div class="note"><b>反白：</b>搜尋關鍵字與寄件者篩選字串，會在結果表格的寄件者／主旨／資料夾／摘要／附件欄以<b>黃底黑字</b>標示，方便辨識。</div>
+
+<h2>9　結果操作</h2>
+<ul>
+  <li><b>開啟原件：</b>雙擊結果列（或選取後按 Enter），Outlook 會開啟該封郵件原件（Outlook 未開啟時會自動啟動）。</li>
+  <li><b>排序：</b>點擊欄位標題可依該欄排序。</li>
+  <li><b>匯出 CSV：</b>按 <span class="pill">匯出 CSV</span> 選擇儲存位置，欄位為 日期、寄件者、寄件者Email、主旨、資料夾、存放區、附件、摘要（UTF-8，Excel 可開啟）。</li>
+  <li><b>統計：</b>按 <span class="pill">統計</span> 顯示已索引郵件總數、依寄件者（Top 20）、依資料夾、依月份分布。</li>
+</ul>
+
+<h2>10　語言切換</h2>
+<p>選單 <b>工具 → 語言 → 繁體中文 / 简体中文</b>，切換後請<b>重新啟動程式</b>。簡體介面只轉換介面文字，不影響郵件內容與 Outlook 資料夾名稱。</p>
+
+<h2>11　常見問題</h2>
+<table>
+  <tr><th style="width:36%">狀況</th><th>處理</th></tr>
+  <tr><td>剛收到的新信搜尋不到</td><td>再按 <span class="pill">建立/更新索引</span>。</td></tr>
+  <tr><td>取消勾選的資料夾還是搜得到</td><td>再按 <span class="pill">建立/更新索引</span>，索引才會更新。 （或按 <span class="pill">完整重建索引</span>）</td></tr>
+  <tr><td>看不到某個 PST</td><td>按 <span class="pill">重新整理來源</span>；外掛 PST 需先 <span class="pill">瀏覽…</span> 掛載。</td></tr>
+  <tr><td>附件內容找不到</td><td>目前只索引附件「檔名」，不索引 PDF／Word 內文。</td></tr>
+  <tr><td>索引很慢</td><td>第一次索引較久屬正常；之後會增量更新。可先只勾選收件匣／寄件匣。</td></tr>
+  <tr><td>關閉 Outlook 還能搜尋嗎</td><td>可以（索引存在本機）；點擊開啟時會啟動 Outlook。</td></tr>
+  <tr><td>程式有異常</td><td>說明 → <span class="pill">複製診斷資訊</span>，把複製的文字提供給我們。</td></tr>
+</table>
+
+<h2>12　注意事項與限制</h2>
+<ul>
+  <li>只搜尋<b>已建立索引</b>的郵件（最後一次建立索引時勾選的資料夾範圍）。</li>
+  <li>單一字元查詢會較慢（仍可搜尋）。</li>
+  <li>介面文字僅在繁體／簡體之間切換；搜尋的郵件內容維持原樣。</li>
+  <li>索引與設定都只會留在本機，不會上傳。</li>
+  <li>更新版本時直接下載新版安裝程式覆蓋安裝即可，設定與索引會保留。</li>
+</ul>
+
+<div class="footer">
+  Outlook PST 搜尋工具 v1.3.1 使用說明 · 下載與版本資訊：<code>https://github.com/small0flower/pst-search-tool/releases</code>
+</div>
+
+</body>
+</html>
