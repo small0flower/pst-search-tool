@@ -45,6 +45,7 @@ namespace PstSearchTool.UI
         private TextBox _txtSender;
         private ComboBox _cmbFolderFilter;
         private DataGridView _grid;
+        private List<string> _highlightTerms = new List<string>();
         // 底部
         private Button _btnIndex;
         private Button _btnRebuild;
@@ -300,6 +301,7 @@ namespace PstSearchTool.UI
             _txtKeyword.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DoSearch(); } };
             _grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) OpenSelected(); };
             _grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && _grid.SelectedRows.Count > 0) { e.Handled = true; OpenSelected(); } };
+            _grid.CellPainting += Grid_CellPainting;
         }
 
         // ------------------------------------------------------------------ 生命週期
@@ -1158,6 +1160,7 @@ namespace PstSearchTool.UI
             if (keywords.Length == 0 && sender.Length == 0 && !from.HasValue && folderKind == null && folderPaths == null)
             { Err("請輸入至少一個搜尋條件（關鍵字、寄件者或日期）。"); return; }
 
+            _highlightTerms = BuildHighlightTerms(keywords, sender);
             SetBusy(true, "搜尋中…");
             var db = _db;
             Task.Run(() =>
@@ -1195,6 +1198,96 @@ namespace PstSearchTool.UI
                 row.Tag = r;
             }
             _lblStatus.Text = "找到 " + results.Count + " 筆" + (results.Count >= 500 ? "（已達顯示上限 500 筆）" : "") + "。雙擊即可於 Outlook 開啟。";
+        }
+
+        // ------------------------------------------------------------------ 搜尋反白（關鍵字／寄件者）
+        private static List<string> BuildHighlightTerms(string[] keywords, string sender)
+        {
+            var list = new List<string>();
+            if (keywords != null)
+                foreach (var k in keywords) if (!string.IsNullOrWhiteSpace(k)) list.Add(k.Trim());
+            if (!string.IsNullOrWhiteSpace(sender)) list.Add(sender.Trim());
+            return list.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private struct MatchRange
+        {
+            public int Start;
+            public int Length;
+            public MatchRange(int start, int length) { Start = start; Length = length; }
+        }
+
+        private static List<MatchRange> FindMatchRanges(string text, List<string> terms)
+        {
+            var ranges = new List<MatchRange>();
+            foreach (var term in terms)
+            {
+                if (string.IsNullOrEmpty(term)) continue;
+                int idx = 0;
+                while (idx < text.Length)
+                {
+                    int p = text.IndexOf(term, idx, StringComparison.OrdinalIgnoreCase);
+                    if (p < 0) break;
+                    ranges.Add(new MatchRange(p, term.Length));
+                    idx = p + term.Length;
+                }
+            }
+            if (ranges.Count == 0) return ranges;
+            ranges.Sort((a, b) => a.Start.CompareTo(b.Start));
+            var merged = new List<MatchRange>();
+            int coverEnd = -1;
+            foreach (var r in ranges)
+            {
+                int s = Math.Max(r.Start, coverEnd);
+                int e = r.Start + r.Length;
+                if (e <= s) continue;
+                merged.Add(new MatchRange(s, e - s));
+                coverEnd = e;
+            }
+            return merged;
+        }
+
+        private void Grid_CellPainting(object sender, DataGridViewCellPaintingEventArgs e)
+        {
+            var terms = _highlightTerms;
+            if (terms == null || terms.Count == 0) return;
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            int col = e.ColumnIndex;
+            // 反白欄位：寄件者(1) / 主旨(2) / 資料夾(3) / 摘要(4) / 附件(6)
+            if (col != 1 && col != 2 && col != 3 && col != 4 && col != 6) return;
+            string text = e.FormattedValue as string;
+            if (string.IsNullOrEmpty(text)) return;
+            var ranges = FindMatchRanges(text, terms);
+            if (ranges.Count == 0) return;
+            try
+            {
+                e.Paint(e.CellBounds, e.PaintParts); // 先照預設繪製整個儲存格
+                var g = e.Graphics;
+                if (g == null) return;
+                var font = e.CellStyle.Font ?? _grid.Font;
+                var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
+                            TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis;
+                int left = e.CellBounds.Left + 2 + e.CellStyle.Padding.Left;
+                int right = e.CellBounds.Right - 2 - e.CellStyle.Padding.Right;
+                var sz = TextRenderer.MeasureText(text, font, new Size(int.MaxValue, int.MaxValue), flags);
+                int top = e.CellBounds.Top + Math.Max(0, (e.CellBounds.Height - sz.Height) / 2);
+                using (var hl = new SolidBrush(Color.FromArgb(255, 235, 59)))
+                {
+                    foreach (var r in ranges)
+                    {
+                        int px = TextRenderer.MeasureText(text.Substring(0, r.Start), font, new Size(int.MaxValue, int.MaxValue), flags).Width;
+                        int w = TextRenderer.MeasureText(text.Substring(0, r.Start + r.Length), font, new Size(int.MaxValue, int.MaxValue), flags).Width - px;
+                        int x = left + px;
+                        if (x >= right) continue;
+                        w = Math.Min(w, right - x);
+                        if (w <= 0) continue;
+                        g.FillRectangle(hl, x, top - 1, w, sz.Height + 2);
+                        TextRenderer.DrawText(g, text.Substring(r.Start, r.Length), font, new Point(x, top), Color.Black, flags);
+                    }
+                }
+                e.Handled = true;
+            }
+            catch { /* 失敗時維持預設繪製 */ }
         }
 
         // ------------------------------------------------------------------ 開啟郵件
