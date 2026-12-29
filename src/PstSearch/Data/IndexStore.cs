@@ -284,6 +284,7 @@ ON CONFLICT(store_id, entry_id) DO UPDATE SET
             {
                 using (var cmd = _conn.CreateCommand())
                 {
+                    cmd.Transaction = _tx;
                     cmd.CommandText = "SELECT item_count, pst_file_size, pst_file_mtime, indexed_at FROM folder_snapshots WHERE store_id=@s AND folder_path=@f";
                     cmd.Parameters.AddWithValue("@s", storeId);
                     cmd.Parameters.AddWithValue("@f", folderPath);
@@ -334,6 +335,7 @@ ON CONFLICT(store_id, folder_path) DO UPDATE SET
             {
                 using (var cmd = _conn.CreateCommand())
                 {
+                    cmd.Transaction = _tx;
                     cmd.CommandText = "SELECT COUNT(*) FROM messages";
                     return Convert.ToInt64(cmd.ExecuteScalar());
                 }
@@ -348,6 +350,7 @@ ON CONFLICT(store_id, folder_path) DO UPDATE SET
                 var list = new List<string>();
                 using (var cmd = _conn.CreateCommand())
                 {
+                    cmd.Transaction = _tx;
                     cmd.CommandText = "SELECT folder_path FROM folder_snapshots WHERE store_id=@s";
                     cmd.Parameters.AddWithValue("@s", storeId);
                     using (var r = cmd.ExecuteReader())
@@ -365,6 +368,7 @@ ON CONFLICT(store_id, folder_path) DO UPDATE SET
                 var res = new StatsResult();
                 using (var cmd = _conn.CreateCommand())
                 {
+                    cmd.Transaction = _tx;
                     cmd.CommandText = "SELECT COUNT(*) FROM messages";
                     res.Total = Convert.ToInt64(cmd.ExecuteScalar());
                 }
@@ -372,6 +376,7 @@ ON CONFLICT(store_id, folder_path) DO UPDATE SET
                 {
                     using (var cmd = _conn.CreateCommand())
                     {
+                        cmd.Transaction = _tx;
                         cmd.CommandText = sql;
                         using (var r = cmd.ExecuteReader())
                             while (r.Read())
@@ -498,6 +503,7 @@ FROM messages m ");
                 var results = new List<SearchResultItem>();
                 using (var cmd = _conn.CreateCommand())
                 {
+                    cmd.Transaction = _tx;   // 允許在背景索引的交易期間查詢（同一連線）
                     cmd.CommandText = sb.ToString();
                     cmd.Parameters.AddRange(pars.ToArray());
                     using (var r = cmd.ExecuteReader())

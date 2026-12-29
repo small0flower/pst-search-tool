@@ -42,10 +42,11 @@ namespace PstSearchTool.Indexing
                 _db.DeleteFolder(store.StoreId, fi.Path);
                 _db.BeginTransaction();
                 long folderTotal = 0;
+                long enumerated = 0;
                 bool cancelled = false;
                 try
                 {
-                    OutlookService.ReadFolderItems(store.StoreId, fi.Path, fi.Kind,
+                    enumerated = OutlookService.ReadFolderItems(store.StoreId, fi.Path, fi.Kind,
                         doc =>
                         {
                             if (doc == null) return;
@@ -67,7 +68,9 @@ namespace PstSearchTool.Indexing
                         {
                             StoreId = store.StoreId,
                             FolderPath = fi.Path,
-                            ItemCount = folderTotal,
+                            // 以「資料夾實際列舉的郵件數」為準（與下次 CountFolderItems 的 Items.Count 一致），
+                            // 不用實際寫入索引的封數（部分郵件抽取失敗時會較少，導致每次都被判定為有變化）。
+                            ItemCount = enumerated,
                             PstFileSize = FileSize(store.FilePath),
                             PstFileMtime = FileMtime(store.FilePath),
                             IndexedAt = DateTime.Now
@@ -92,21 +95,13 @@ namespace PstSearchTool.Indexing
         private static bool ShouldSkip(StoreInfo store, FolderSnapshot snap, long currentCount)
         {
             if (snap == null) return false;
-            if (snap.ItemCount != currentCount) return false;
-            try
-            {
-                if (!string.IsNullOrEmpty(store.FilePath))
-                {
-                    var fi = new FileInfo(store.FilePath);
-                    if (fi.Exists)
-                    {
-                        if (snap.PstFileSize != fi.Length) return false;
-                        if (snap.PstFileMtime != fi.LastWriteTimeUtc.Ticks) return false;
-                    }
-                }
-            }
-            catch { return false; }
-            return true;
+            // 只用「該資料夾的郵件數」判斷是否變更。
+            // 不再比對 PST 檔大小/修改時間：Outlook 每次開啟/關閉或收信都會改寫 PST 的
+            // 修改時間，若納入判斷會讓所有資料夾都被視為「有變更」，每次啟動都全量重掃
+            // （啟動時自動索引時尤其嚴重）。新增、刪除、搬移都會改變來源／目的資料夾的
+            // 郵件數，因此以郵件數為準即可偵測。
+            // 註：同數量但內容被就地修改（例如改主旨）偵測不到，需用「完整重建索引」。
+            return snap.ItemCount == currentCount;
         }
 
         /// <summary>

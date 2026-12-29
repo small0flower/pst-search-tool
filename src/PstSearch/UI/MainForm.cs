@@ -65,6 +65,10 @@ namespace PstSearchTool.UI
         private List<StoreInfo> _stores = new List<StoreInfo>();
         private bool _loadingTree;
         private bool _busy;
+        private bool _indexing;          // 索引中（前景或背景）
+        private bool _backgroundIndex;   // 啟動時自動索引：背景執行（仍可搜尋）
+        private ToolStripMenuItem _miRefresh;
+        private ToolStripMenuItem _miAutoIndex;
         private bool _suppressSource;
         private string _currentTreeStoreId = "";
         private SplitContainer _sc;
@@ -254,19 +258,19 @@ namespace PstSearchTool.UI
             mExit.Click += (s, e) => Close();
             mFile.DropDownItems.Add(mExit);
             var mTools = new ToolStripMenuItem("工具");
-            var mRefresh = new ToolStripMenuItem("重新整理來源");
-            mRefresh.Click += (s, e) => RefreshStores();
-            mTools.DropDownItems.Add(mRefresh);
-            var mAutoIndex = new ToolStripMenuItem("啟動時自動建立/更新索引") { CheckOnClick = true, Checked = _settings.AutoIndexOnStartup };
-            mAutoIndex.Click += (s, e) =>
+            _miRefresh = new ToolStripMenuItem("重新整理來源");
+            _miRefresh.Click += (s, e) => RefreshStores();
+            mTools.DropDownItems.Add(_miRefresh);
+            _miAutoIndex = new ToolStripMenuItem("啟動時自動建立/更新索引") { CheckOnClick = true, Checked = _settings.AutoIndexOnStartup };
+            _miAutoIndex.Click += (s, e) =>
             {
-                _settings.AutoIndexOnStartup = mAutoIndex.Checked;
+                _settings.AutoIndexOnStartup = _miAutoIndex.Checked;
                 Settings.Save(_settings);
                 _lblStatus.Text = Lang.T(_settings.AutoIndexOnStartup
                     ? "啟動時自動建立/更新索引：已開啟。"
                     : "啟動時自動建立/更新索引：已關閉。");
             };
-            mTools.DropDownItems.Add(mAutoIndex);
+            mTools.DropDownItems.Add(_miAutoIndex);
             LanguageMenu(mTools);
             var mHelp = new ToolStripMenuItem("說明");
             var mAbout = new ToolStripMenuItem("關於");
@@ -1129,7 +1133,8 @@ namespace PstSearchTool.UI
 
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
-            SetBusy(true, auto ? Lang.T("啟動時自動建立/更新索引…") : "正在建立索引…", true);
+            if (auto) BeginBackgroundIndex();
+            else SetBusy(true, "正在建立索引…", true);
             var db = _db;
             Task.Run(() =>
             {
@@ -1174,7 +1179,12 @@ namespace PstSearchTool.UI
                     string final = token.IsCancellationRequested
                         ? "索引已取消（已完成的資料夾已儲存）。"
                         : (total > 0 ? "索引完成，共 " + total + " 封。索引涵蓋左側勾選的資料夾；取消勾選後請再按「建立/更新索引」以同步更新。" : "沒有可索引的郵件。");
-                    Ui(() => { SetBusy(false, ""); _lblStatus.Text = final; });
+                    Ui(() =>
+                    {
+                        if (auto) EndBackgroundIndex();
+                        else SetBusy(false, "");
+                        _lblStatus.Text = final;
+                    });
                     try { _cts.Dispose(); } catch { }
                     _cts = null;
                 }
@@ -1286,7 +1296,9 @@ namespace PstSearchTool.UI
                 row.Cells[6].Value = r.Attachments;
                 row.Tag = r;
             }
-            _lblStatus.Text = "找到 " + results.Count + " 筆" + (results.Count >= 500 ? "（已達顯示上限 500 筆）" : "") + "。雙擊即可於 Outlook 開啟。";
+            _lblStatus.Text = "找到 " + results.Count + " 筆" + (results.Count >= 500 ? "（已達顯示上限 500 筆）" : "")
+                + "。" + (_backgroundIndex ? Lang.T("（背景索引進行中，部分結果可能尚未更新）") : "")
+                + "雙擊即可於 Outlook 開啟。";
         }
 
         // ------------------------------------------------------------------ 搜尋反白（關鍵字／寄件者）
@@ -1508,34 +1520,66 @@ namespace PstSearchTool.UI
         private void SetBusy(bool busy, string status, bool indexing = false)
         {
             _busy = busy;
-            bool ok = !busy && _db != null;
-            _btnIndex.Enabled = ok;
-            _btnRebuild.Enabled = ok;
-            _btnSearch.Enabled = ok;
-            _btnCancel.Enabled = indexing && busy;
-            _btnBrowseDir.Enabled = !busy && _rbExternalPst.Checked;
-            _btnRefreshStores.Enabled = !busy;
-            _rbCurrentPst.Enabled = !busy;
-            _rbExternalPst.Enabled = !busy;
-            _lvStores.Enabled = !busy;
-            _tvFolders.Enabled = !busy;
-            _btnInbox.Enabled = !busy;
-            _btnSent.Enabled = !busy;
-            _btnAllFolders.Enabled = !busy;
-            _btnClearFolders.Enabled = !busy;
-            _btnAllStores.Enabled = !busy;
-            _btnClearStores.Enabled = !busy;
-            _txtKeyword.Enabled = !busy;
-            _txtSender.Enabled = !busy;
-            _chkDate.Enabled = !busy;
-            _dtFrom.Enabled = !busy;
-            _dtTo.Enabled = !busy;
-            _cmbFolderFilter.Enabled = !busy;
-            _btnClearSearch.Enabled = !busy;
-            _btnStats.Enabled = !busy;
-            _btnExport.Enabled = !busy;
+            if (indexing) _indexing = busy;
+            else if (!busy && !_backgroundIndex) _indexing = false;
+            ApplyBusyState();
             if (!string.IsNullOrEmpty(status)) _lblStatus.Text = status;
-            if (!busy) { _progress.Style = ProgressBarStyle.Blocks; _progress.Value = 0; }
+            if (!busy && !_indexing) { _progress.Style = ProgressBarStyle.Blocks; _progress.Value = 0; }
+        }
+
+        /// <summary>
+        /// 依目前狀態（前景操作／索引中／背景索引）計算控制項可用性。
+        /// 背景索引時：仍可輸入搜尋條件、搜尋、匯出、統計；僅停用來源/資料夾設定與索引按鈕。
+        /// </summary>
+        private void ApplyBusyState()
+        {
+            bool idle = !_busy && !_indexing;
+            bool searchReady = !_busy && _db != null;
+            _btnIndex.Enabled = idle && _db != null;
+            _btnRebuild.Enabled = idle && _db != null;
+            _btnSearch.Enabled = searchReady;
+            _btnCancel.Enabled = _indexing;
+            _btnBrowseDir.Enabled = idle && _rbExternalPst.Checked;
+            _btnRefreshStores.Enabled = idle;
+            _rbCurrentPst.Enabled = idle;
+            _rbExternalPst.Enabled = idle;
+            _lvStores.Enabled = idle;
+            _tvFolders.Enabled = idle;
+            _btnInbox.Enabled = idle;
+            _btnSent.Enabled = idle;
+            _btnAllFolders.Enabled = idle;
+            _btnClearFolders.Enabled = idle;
+            _btnAllStores.Enabled = idle;
+            _btnClearStores.Enabled = idle;
+            _txtKeyword.Enabled = !_busy;
+            _txtSender.Enabled = !_busy;
+            _chkDate.Enabled = !_busy;
+            _dtFrom.Enabled = !_busy;
+            _dtTo.Enabled = !_busy;
+            _cmbFolderFilter.Enabled = !_busy;
+            _btnClearSearch.Enabled = !_busy;
+            _btnStats.Enabled = !_busy;
+            _btnExport.Enabled = !_busy;
+            if (_miRefresh != null) _miRefresh.Enabled = idle;
+            if (_miAutoIndex != null) _miAutoIndex.Enabled = idle;
+        }
+
+        /// <summary>啟動時自動索引：以背景方式進行，不鎖住搜尋介面。</summary>
+        private void BeginBackgroundIndex()
+        {
+            _backgroundIndex = true;
+            _indexing = true;
+            ApplyBusyState();
+            _lblStatus.Text = Lang.T("啟動時自動建立/更新索引（背景執行，可同時搜尋）…");
+        }
+
+        private void EndBackgroundIndex()
+        {
+            _backgroundIndex = false;
+            _indexing = false;
+            ApplyBusyState();
+            _progress.Style = ProgressBarStyle.Blocks;
+            _progress.Value = 0;
         }
 
         private void Ui(Action a)
