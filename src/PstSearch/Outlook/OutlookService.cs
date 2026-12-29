@@ -145,6 +145,16 @@ namespace PstSearchTool.Outlook
                 }
 
                 root = store.GetRootFolder();
+                // 建立「根目錄（最上層）」節點：直接放在根目錄的郵件也要能顯示、勾選與索引
+                var rootNode = new FolderNode
+                {
+                    Name = ComUtil.SafeStr(root.Name),
+                    EntryId = ComUtil.SafeStr(root.EntryID),
+                    Path = "",
+                    Kind = "root"
+                };
+                if (string.IsNullOrEmpty(rootNode.Name)) rootNode.Name = ComUtil.SafeStr(store.DisplayName);
+                if (string.IsNullOrEmpty(rootNode.Name)) rootNode.Name = "(最上層)";
                 dynamic children = null;
                 try
                 {
@@ -156,13 +166,14 @@ namespace PstSearchTool.Outlook
                         try
                         {
                             child = children[i];
-                            result.Add(BuildTree(child, "", defaultIds, 0));
+                            rootNode.Children.Add(BuildTree(child, "", defaultIds, 0));
                         }
                         catch { }
                         finally { ComUtil.Release(child); }
                     }
                 }
                 finally { ComUtil.Release(children); }
+                result.Add(rootNode);
                 return result;
             }
             finally
@@ -459,6 +470,7 @@ namespace PstSearchTool.Outlook
 
         private static dynamic FindFolderByPath(dynamic store, string folderPath)
         {
+            if (string.IsNullOrEmpty(folderPath)) return store.GetRootFolder(); // 空路徑＝根目錄（最上層）
             string[] parts = folderPath.Split('/');
             dynamic current = null;
             try

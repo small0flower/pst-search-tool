@@ -10,6 +10,8 @@ namespace PstSearchTool.Config
     {
         public string StoreId;
         public string DisplayName;
+        /// <summary>是否勾選要索引（null＝舊版設定，視為已勾選）。</summary>
+        public bool? Checked;
         /// <summary>已選資料夾，每項格式「kind::路徑」（如 inbox::收件匣）。</summary>
         public List<string> SelectedFolders = new List<string>();
     }

@@ -125,8 +125,9 @@ namespace PstSearchTool.Indexing
                     bool keep = false;
                     foreach (string p in selectedPaths)
                     {
-                        // 保留條件：fp 等於 p、fp 是 p 的子資料夾、或 fp 是 p 的上層資料夾
-                        if (fp == p || fp.StartsWith(p + "/") || p.StartsWith(fp + "/"))
+                        // 保留條件：p 為根目錄（空路徑，含全部子資料夾）、fp 等於 p、
+                        // fp 是 p 的子資料夾、或 fp 是 p 的上層資料夾
+                        if (p.Length == 0 || fp == p || fp.StartsWith(p + "/") || p.StartsWith(fp + "/"))
                         { keep = true; break; }
                     }
                     if (!keep)

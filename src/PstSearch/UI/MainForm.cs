@@ -32,6 +32,9 @@ namespace PstSearchTool.UI
         private Button _btnSent;
         private Button _btnAllFolders;
         private Button _btnClearFolders;
+        private Button _btnAllStores;
+        private Button _btnClearStores;
+        private bool _loadingStores;
         // 右側搜尋條件
         private TextBox _txtKeyword;
         private Button _btnSearch;
@@ -130,12 +133,14 @@ namespace PstSearchTool.UI
             var lblStores = new Label { Text = "2. 郵件來源（勾選要索引的）", Left = 10, Top = 8, AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
             _lvStores = new ListView
             {
-                Left = 10, Top = 32, Width = 360, Height = 150,
+                Left = 10, Top = 32, Width = 360, Height = 120,
                 View = View.Details, CheckBoxes = true, FullRowSelect = true, MultiSelect = false, HideSelection = false,
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
             _lvStores.Columns.Add("名稱", 160);
             _lvStores.Columns.Add("檔案", 520);
+            _btnAllStores = new Button { Text = "全選", Left = 10, Top = 158, Width = 70 };
+            _btnClearStores = new Button { Text = "取消", Left = 88, Top = 158, Width = 70 };
 
             var lblFolders = new Label { Text = "3. 資料夾（勾選要索引的；含其子資料夾）", Left = 10, Top = 192, AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
             _btnInbox = new Button { Text = "收件匣", Left = 10, Top = 214, Width = 72 };
@@ -147,7 +152,7 @@ namespace PstSearchTool.UI
                 Left = 10, Top = 246, Width = 360, CheckBoxes = true, HideSelection = false,
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
-            _sc.Panel1.Controls.AddRange(new Control[] { lblStores, _lvStores, lblFolders, _btnInbox, _btnSent, _btnAllFolders, _btnClearFolders, _tvFolders });
+            _sc.Panel1.Controls.AddRange(new Control[] { lblStores, _lvStores, _btnAllStores, _btnClearStores, lblFolders, _btnInbox, _btnSent, _btnAllFolders, _btnClearFolders, _tvFolders });
             // ==== 右側：搜尋 + 結果 ====
             // 搜尋區採固定高度表格排版（TableLayoutPanel）：4 列固定列高，欄位放入指定格子。
             // 注意：三個區塊不依賴 Dock 排版（實測在部分環境 Dock=Top 面板會消失），
@@ -271,6 +276,9 @@ namespace PstSearchTool.UI
             _btnRefreshStores.Click += (s, e) => RefreshStores();
             _btnDiag.Click += (s, e) => CopyDiagnostics();
             _lvStores.ItemSelectionChanged += LvStores_ItemSelectionChanged;
+            _lvStores.ItemChecked += LvStores_ItemChecked;
+            _btnAllStores.Click += (s, e) => SetAllStoresChecked(true);
+            _btnClearStores.Click += (s, e) => SetAllStoresChecked(false);
             _tvFolders.AfterCheck += TvFolders_AfterCheck;
             _btnInbox.Click += (s, e) => CheckKindOnly("inbox");
             _btnSent.Click += (s, e) => CheckKindOnly("sent");
@@ -716,6 +724,7 @@ namespace PstSearchTool.UI
                     Ui(() =>
                     {
                         _stores = shown;
+                        _loadingStores = true;
                         _lvStores.BeginUpdate();
                         _lvStores.Items.Clear();
                         foreach (var s in shown)
@@ -725,6 +734,7 @@ namespace PstSearchTool.UI
                             _lvStores.Items.Add(li);
                         }
                         _lvStores.EndUpdate();
+                        _loadingStores = false;
                         if (shown.Count == 0 && _rbExternalPst.Checked)
                             _lblStatus.Text = "尚未選擇外掛 PST（請按「瀏覽…」選取 .pst 檔案）。";
                         else if (shown.Count == 0)
@@ -743,12 +753,51 @@ namespace PstSearchTool.UI
 
         private bool IsStoreChecked(string storeId)
         {
+            var st = _settings.Stores.FirstOrDefault(x => x.StoreId == storeId);
+            if (st != null) return st.Checked ?? true; // 舊版設定無 Checked 欄位 → 視為已勾選（相容）
             if (_settings.Stores.Count == 0)
             {
                 var s = _stores.FirstOrDefault(x => x.StoreId == storeId);
                 return s != null && s.IsDefault;
             }
-            return _settings.Stores.Any(x => x.StoreId == storeId);
+            return false;
+        }
+
+        private void LvStores_ItemChecked(object sender, ItemCheckedEventArgs e)
+        {
+            if (_loadingStores || _busy) return;
+            var store = e.Item.Tag as StoreInfo;
+            if (store == null) return;
+            SetStoreCheckedSetting(store, e.Item.Checked);
+            Settings.Save(_settings);
+        }
+
+        /// <summary>寫入單一存放區的勾選狀態（含建立/更新設定項目）。</summary>
+        private void SetStoreCheckedSetting(StoreInfo store, bool checkedValue)
+        {
+            var st = _settings.Stores.FirstOrDefault(x => x.StoreId == store.StoreId);
+            if (st == null)
+            {
+                st = new StoreSetting { StoreId = store.StoreId, DisplayName = store.DisplayName };
+                _settings.Stores.Add(st);
+            }
+            st.Checked = checkedValue;
+        }
+
+        private void SetAllStoresChecked(bool checkedValue)
+        {
+            if (_busy || _lvStores.Items.Count == 0) return;
+            _loadingStores = true;
+            _lvStores.BeginUpdate();
+            foreach (ListViewItem li in _lvStores.Items) li.Checked = checkedValue;
+            _lvStores.EndUpdate();
+            _loadingStores = false;
+            foreach (ListViewItem li in _lvStores.Items)
+            {
+                var store = li.Tag as StoreInfo;
+                if (store != null) SetStoreCheckedSetting(store, checkedValue);
+            }
+            Settings.Save(_settings);
         }
 
         private void SelectFirstCheckedStore()
@@ -776,7 +825,12 @@ namespace PstSearchTool.UI
             {
                 List<FolderNode> tree = null;
                 string err = null;
-                try { tree = OutlookService.GetFolderTree(storeId); }
+                long rootCount = 0;
+                try
+                {
+                    tree = OutlookService.GetFolderTree(storeId);
+                    try { rootCount = OutlookService.CountFolderItems(storeId, ""); } catch { }
+                }
                 catch (Exception ex) { err = ex.Message; }
                 Ui(() =>
                 {
@@ -791,7 +845,20 @@ namespace PstSearchTool.UI
                             ? null
                             : new HashSet<string>(st.SelectedFolders.Select(DecodeFolder).Select(f => f.Path));
                         foreach (var fn in tree) _tvFolders.Nodes.Add(BuildNode(fn, sel));
-                        if (sel == null) { CheckKind("inbox"); CheckKind("sent"); }
+                        if (sel == null)
+                        {
+                            CheckKind("inbox");
+                            CheckKind("sent");
+                            // 根目錄（最上層）若直接有郵件，預設也勾選它
+                            if (rootCount > 0)
+                            {
+                                foreach (TreeNode n in _tvFolders.Nodes)
+                                {
+                                    var rn = n.Tag as FolderNode;
+                                    if (rn != null && rn.Kind == "root") { n.Checked = true; break; }
+                                }
+                            }
+                        }
                         _tvFolders.ExpandAll();
                     }
                     _tvFolders.EndUpdate();
@@ -930,16 +997,24 @@ namespace PstSearchTool.UI
             if (stores.Count == 0) { Err("請先在「郵件來源」勾選至少一個存放區。"); return; }
 
             var plan = new List<KeyValuePair<StoreInfo, List<FolderInfo>>>();
-            var skipped = new List<StoreInfo>();
+            var defaulted = new List<StoreInfo>();
             foreach (var s in stores)
             {
                 var sel = GetSavedFolderSelection(s.StoreId);
-                if (sel.Count == 0) skipped.Add(s);
-                else plan.Add(new KeyValuePair<StoreInfo, List<FolderInfo>>(s, sel));
+                if (sel.Count == 0)
+                {
+                    // 未設定資料夾的存放區：建立索引時自動採用預設（收件匣＋寄件匣）
+                    defaulted.Add(s);
+                    plan.Add(new KeyValuePair<StoreInfo, List<FolderInfo>>(s, null));
+                }
+                else
+                {
+                    plan.Add(new KeyValuePair<StoreInfo, List<FolderInfo>>(s, sel));
+                }
             }
             if (plan.Count == 0)
             {
-                Err("所有勾選的存放區都尚未選取資料夾。\n請依序點選每個存放區，並在左側資料夾樹勾選（如收件匣/寄件匣）。");
+                Err("請先在「郵件來源」勾選至少一個存放區。");
                 return;
             }
 
@@ -954,8 +1029,8 @@ namespace PstSearchTool.UI
                 _settings.HintShown = true;
             }
 
-            string skipMsg = skipped.Count > 0
-                ? "\n（已略過未選資料夾的存放區：" + string.Join("、", skipped.Select(x => x.DisplayName)) + "）"
+            string skipMsg = defaulted.Count > 0
+                ? "\n（未設定資料夾的存放區將使用預設：收件匣＋寄件匣 → " + string.Join("、", defaulted.Select(x => x.DisplayName)) + "）"
                 : "";
             if (MessageBox.Show(this,
                 "開始建立/更新索引？（" + plan.Count + " 個存放區）" + skipMsg,
@@ -985,15 +1060,18 @@ namespace PstSearchTool.UI
                     foreach (var kv in plan)
                     {
                         if (token.IsCancellationRequested) break;
+                        var folders = kv.Value;
+                        if (folders == null)
+                        {
+                            folders = ResolveDefaultFolders(kv.Key.StoreId);
+                            if (folders.Count == 0)
+                                Ui(() => _lblStatus.Text = "[" + kv.Key.DisplayName + "] 找不到預設資料夾（收件匣／寄件匣），已略過");
+                        }
                         // 先移除「先前已索引、但本次未勾選」的資料夾，讓索引嚴格反映勾選狀態
-                        indexer.PurgeUnselected(kv.Key, new HashSet<string>(kv.Value.Select(f => f.Path)), () => token.IsCancellationRequested);
-                        total += indexer.Run(kv.Key, kv.Value, rebuild, () => token.IsCancellationRequested);
-                    }
-                    // 未選資料夾的存放區：清掉其所有舊索引
-                    foreach (var s in skipped)
-                    {
-                        if (token.IsCancellationRequested) break;
-                        indexer.PurgeUnselected(s, new HashSet<string>(), () => token.IsCancellationRequested);
+                        var keepPaths = new HashSet<string>(folders.Select(f => f.Path));
+                        indexer.PurgeUnselected(kv.Key, keepPaths, () => token.IsCancellationRequested);
+                        if (folders.Count > 0)
+                            total += indexer.Run(kv.Key, folders, rebuild, () => token.IsCancellationRequested);
                     }
                 }
                 catch (Exception ex)
@@ -1010,6 +1088,44 @@ namespace PstSearchTool.UI
                     _cts = null;
                 }
             });
+        }
+
+        /// <summary>解析存放區的預設資料夾（收件匣＋寄件匣與其子資料夾）。</summary>
+        private static List<FolderInfo> ResolveDefaultFolders(string storeId)
+        {
+            var result = new List<FolderInfo>();
+            try
+            {
+                var tree = OutlookService.GetFolderTree(storeId);
+                CollectDefaultFolders(tree, result);
+            }
+            catch { }
+            return result;
+        }
+
+        private static void CollectDefaultFolders(List<FolderNode> nodes, List<FolderInfo> list)
+        {
+            foreach (var fn in nodes)
+            {
+                if (fn.Kind == "inbox" || fn.Kind == "sent")
+                {
+                    list.Add(new FolderInfo { Path = fn.Path, Kind = fn.Kind });
+                    AddDescendantInfos(fn, list);
+                }
+                else
+                {
+                    CollectDefaultFolders(fn.Children, list);
+                }
+            }
+        }
+
+        private static void AddDescendantInfos(FolderNode fn, List<FolderInfo> list)
+        {
+            foreach (var c in fn.Children)
+            {
+                list.Add(new FolderInfo { Path = c.Path, Kind = c.Kind });
+                AddDescendantInfos(c, list);
+            }
         }
 
         private List<StoreInfo> GetCheckedStores()
@@ -1072,7 +1188,7 @@ namespace PstSearchTool.UI
                 row.Cells[0].Value = r.ReceivedTime;
                 row.Cells[1].Value = r.FromName + (string.IsNullOrEmpty(r.FromEmail) ? "" : " <" + r.FromEmail + ">");
                 row.Cells[2].Value = r.Subject;
-                row.Cells[3].Value = r.FolderPath;
+                row.Cells[3].Value = FolderDisplay(r.FolderPath);
                 row.Cells[4].Value = r.Snippet;
                 row.Cells[5].Value = r.StoreName;
                 row.Cells[6].Value = r.Attachments;
@@ -1136,7 +1252,7 @@ namespace PstSearchTool.UI
                         if (it == null) continue;
                         sb.AppendLine(string.Join(",",
                             Csv(it.ReceivedTime), Csv(it.FromName), Csv(it.FromEmail),
-                            Csv(it.Subject), Csv(it.FolderPath), Csv(it.StoreName),
+                            Csv(it.Subject), Csv(FolderDisplay(it.FolderPath)), Csv(it.StoreName),
                             Csv(it.Attachments), Csv(it.Snippet)));
                     }
                     System.IO.File.WriteAllText(dlg.FileName, sb.ToString(), new System.Text.UTF8Encoding(true));
@@ -1154,6 +1270,12 @@ namespace PstSearchTool.UI
             if (s.Contains(",") || s.Contains("\"") || s.Contains("\n") || s.Contains("\r"))
                 return "\"" + s + "\"";
             return s;
+        }
+
+        /// <summary>資料夾顯示文字：根目錄（空路徑）顯示為「(最上層)」。</summary>
+        private static string FolderDisplay(string path)
+        {
+            return string.IsNullOrEmpty(path) ? Lang.T("(最上層)") : path;
         }
 
         // ------------------------------------------------------------------ 工具
@@ -1184,6 +1306,8 @@ namespace PstSearchTool.UI
             _btnSent.Enabled = !busy;
             _btnAllFolders.Enabled = !busy;
             _btnClearFolders.Enabled = !busy;
+            _btnAllStores.Enabled = !busy;
+            _btnClearStores.Enabled = !busy;
             _txtKeyword.Enabled = !busy;
             _txtSender.Enabled = !busy;
             _chkDate.Enabled = !busy;
