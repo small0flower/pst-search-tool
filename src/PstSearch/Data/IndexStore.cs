@@ -18,6 +18,8 @@ namespace PstSearchTool.Data
         public long PstFileSize;
         public long PstFileMtime;
         public DateTime IndexedAt;
+        /// <summary>true＝此資料夾已完整讀完；false＝中斷時保留的進度（下次續傳）。</summary>
+        public bool Complete = true;
     }
 
     /// <summary>
@@ -104,6 +106,7 @@ CREATE TABLE IF NOT EXISTS folder_snapshots(
   pst_file_size INTEGER NOT NULL DEFAULT 0,
   pst_file_mtime INTEGER NOT NULL DEFAULT 0,
   indexed_at TEXT,
+  complete INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY(store_id, folder_path)
 );";
                 cmd.ExecuteNonQuery();
@@ -114,6 +117,16 @@ CREATE TABLE IF NOT EXISTS folder_snapshots(
                 using (var cmd = _conn.CreateCommand())
                 {
                     cmd.CommandText = "ALTER TABLE messages ADD COLUMN attachments TEXT";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+            catch { /* 欄位已存在則忽略 */ }
+            // 遷移：快照新增 complete 欄位（V3 中斷續傳）
+            try
+            {
+                using (var cmd = _conn.CreateCommand())
+                {
+                    cmd.CommandText = "ALTER TABLE folder_snapshots ADD COLUMN complete INTEGER NOT NULL DEFAULT 1";
                     cmd.ExecuteNonQuery();
                 }
             }
@@ -221,7 +234,7 @@ ON CONFLICT(store_id, entry_id) DO UPDATE SET
                 while (idx < _pendingPostings.Count)
                 {
                     int take = Math.Min(200, _pendingPostings.Count - idx);
-                    var sb = new StringBuilder("INSERT INTO postings(term, msg_id) VALUES ");
+                    var sb = new StringBuilder("INSERT OR IGNORE INTO postings(term, msg_id) VALUES ");
                     for (int k = 0; k < take; k++)
                     {
                         if (k > 0) sb.Append(",");
@@ -285,7 +298,7 @@ ON CONFLICT(store_id, entry_id) DO UPDATE SET
                 using (var cmd = _conn.CreateCommand())
                 {
                     cmd.Transaction = _tx;
-                    cmd.CommandText = "SELECT item_count, pst_file_size, pst_file_mtime, indexed_at FROM folder_snapshots WHERE store_id=@s AND folder_path=@f";
+                    cmd.CommandText = "SELECT item_count, pst_file_size, pst_file_mtime, indexed_at, complete FROM folder_snapshots WHERE store_id=@s AND folder_path=@f";
                     cmd.Parameters.AddWithValue("@s", storeId);
                     cmd.Parameters.AddWithValue("@f", folderPath);
                     using (var r = cmd.ExecuteReader())
@@ -297,7 +310,8 @@ ON CONFLICT(store_id, entry_id) DO UPDATE SET
                             FolderPath = folderPath,
                             ItemCount = r.GetInt64(0),
                             PstFileSize = r.GetInt64(1),
-                            PstFileMtime = r.GetInt64(2)
+                            PstFileMtime = r.GetInt64(2),
+                            Complete = r.GetInt64(4) != 0
                         };
                         DateTime d;
                         if (DateTime.TryParse(r.GetString(3), out d)) snap.IndexedAt = d;
@@ -314,17 +328,87 @@ ON CONFLICT(store_id, entry_id) DO UPDATE SET
                 using (var cmd = _conn.CreateCommand())
                 {
                     cmd.CommandText = @"
-INSERT INTO folder_snapshots(store_id, folder_path, item_count, pst_file_size, pst_file_mtime, indexed_at)
-VALUES(@s, @f, @c, @sz, @mt, @t)
+INSERT INTO folder_snapshots(store_id, folder_path, item_count, pst_file_size, pst_file_mtime, indexed_at, complete)
+VALUES(@s, @f, @c, @sz, @mt, @t, @cp)
 ON CONFLICT(store_id, folder_path) DO UPDATE SET
- item_count=@c, pst_file_size=@sz, pst_file_mtime=@mt, indexed_at=@t";
+ item_count=@c, pst_file_size=@sz, pst_file_mtime=@mt, indexed_at=@t, complete=@cp";
                     cmd.Parameters.AddWithValue("@s", s.StoreId);
                     cmd.Parameters.AddWithValue("@f", s.FolderPath);
                     cmd.Parameters.AddWithValue("@c", s.ItemCount);
                     cmd.Parameters.AddWithValue("@sz", s.PstFileSize);
                     cmd.Parameters.AddWithValue("@mt", s.PstFileMtime);
                     cmd.Parameters.AddWithValue("@t", s.IndexedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+                    cmd.Parameters.AddWithValue("@cp", s.Complete ? 1 : 0);
                     cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        /// <summary>回傳某資料夾已索引的 EntryID 集合（中斷續傳時用來略過已讀郵件）。</summary>
+        public HashSet<string> GetIndexedEntryIds(string storeId, string folderPath)
+        {
+            lock (_sync)
+            {
+                var set = new HashSet<string>(StringComparer.Ordinal);
+                using (var cmd = _conn.CreateCommand())
+                {
+                    cmd.Transaction = _tx;
+                    cmd.CommandText = "SELECT entry_id FROM messages WHERE store_id=@s AND folder_path=@f";
+                    cmd.Parameters.AddWithValue("@s", storeId);
+                    cmd.Parameters.AddWithValue("@f", folderPath);
+                    using (var r = cmd.ExecuteReader())
+                        while (r.Read())
+                        {
+                            if (!r.IsDBNull(0))
+                            {
+                                string eid = r.GetString(0);
+                                if (eid.Length > 0) set.Add(eid);
+                            }
+                        }
+                }
+                return set;
+            }
+        }
+
+        /// <summary>續傳完成後，移除資料夾內已被刪除（不再出現於來源）的郵件索引；entry_id 為空者保留。</summary>
+        public void DeleteMessagesNotIn(string storeId, string folderPath, HashSet<string> keepEntryIds)
+        {
+            lock (_sync)
+            {
+                var ids = new List<long>();
+                using (var cmd = _conn.CreateCommand())
+                {
+                    cmd.Transaction = _tx;
+                    cmd.CommandText = "SELECT id, entry_id FROM messages WHERE store_id=@s AND folder_path=@f";
+                    cmd.Parameters.AddWithValue("@s", storeId);
+                    cmd.Parameters.AddWithValue("@f", folderPath);
+                    using (var r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            long id = r.GetInt64(0);
+                            string eid = r.IsDBNull(1) ? "" : r.GetString(1);
+                            if (eid.Length > 0 && (keepEntryIds == null || !keepEntryIds.Contains(eid)))
+                                ids.Add(id);
+                        }
+                    }
+                }
+                foreach (long id in ids)
+                {
+                    using (var cmd = _conn.CreateCommand())
+                    {
+                        cmd.Transaction = _tx;
+                        cmd.CommandText = "DELETE FROM postings WHERE msg_id=@id";
+                        cmd.Parameters.AddWithValue("@id", id);
+                        cmd.ExecuteNonQuery();
+                    }
+                    using (var cmd = _conn.CreateCommand())
+                    {
+                        cmd.Transaction = _tx;
+                        cmd.CommandText = "DELETE FROM messages WHERE id=@id";
+                        cmd.Parameters.AddWithValue("@id", id);
+                        cmd.ExecuteNonQuery();
+                    }
                 }
             }
         }

@@ -62,6 +62,7 @@ namespace PstSearchTool.UI
         private readonly AppSettings _settings = Settings.Load();
         private IndexStore _db;
         private CancellationTokenSource _cts;
+        private Task _indexTask;
         private List<StoreInfo> _stores = new List<StoreInfo>();
         private bool _loadingTree;
         private bool _busy;
@@ -610,7 +611,18 @@ namespace PstSearchTool.UI
             }
             else _settings.WindowMaximized = (WindowState == FormWindowState.Maximized);
             Settings.Save(_settings);
+            try { _autoIndexTimer?.Stop(); _autoIndexPending = false; } catch { }
             try { _cts?.Cancel(); } catch { }
+            // 等索引執行緒收尾：中斷時會提交已讀進度並標記「未完成」，下次啟動續傳
+            try
+            {
+                if (_indexTask != null && !_indexTask.IsCompleted)
+                {
+                    _lblStatus.Text = "正在收尾索引並儲存進度…";
+                    _indexTask.Wait(8000);
+                }
+            }
+            catch { }
             if (_db != null) { try { _db.Dispose(); } catch { } }
         }
 
@@ -1137,7 +1149,7 @@ namespace PstSearchTool.UI
             if (auto) BeginBackgroundIndex();
             else SetBusy(true, "正在建立索引…", true);
             var db = _db;
-            Task.Run(() =>
+            _indexTask = Task.Run(() =>
             {
                 long total = 0;
                 try
@@ -1183,7 +1195,7 @@ namespace PstSearchTool.UI
                 finally
                 {
                     string final = token.IsCancellationRequested
-                        ? "索引已取消（已完成的資料夾已儲存）。"
+                        ? "索引已取消（已保留進度）；下次「建立/更新索引」會從中斷的資料夾續傳。"
                         : (total > 0 ? "索引完成，共 " + total + " 封。索引涵蓋左側勾選的資料夾；取消勾選後請再按「建立/更新索引」以同步更新。" : "沒有可索引的郵件。");
                     Ui(() =>
                     {

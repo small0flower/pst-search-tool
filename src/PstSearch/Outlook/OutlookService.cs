@@ -267,7 +267,8 @@ namespace PstSearchTool.Outlook
         /// progress(done, totalInFolder) 每 25 封回呼一次。
         /// </summary>
         public static long ReadFolderItems(string storeId, string folderPath, string folderKind,
-            Action<MailDoc> onItem, Func<bool> isCancelled, Action<long, long> progress)
+            Action<MailDoc> onItem, Func<bool> isCancelled, Action<long, long> progress,
+            HashSet<string> skipEntryIds = null, HashSet<string> seenEntryIds = null)
         {
             dynamic app = null, ns = null, store = null, folder = null, items = null, item = null;
             long count = 0;
@@ -286,8 +287,16 @@ namespace PstSearchTool.Outlook
                 while (item != null)
                 {
                     if (isCancelled()) break;
-                    MailDoc doc = ExtractItem(item, folderPath, folderKind);
-                    if (doc != null) onItem(doc);
+                    string eid = "";
+                    try { eid = ComUtil.SafeStr(item.EntryID); } catch { }
+                    if (eid.Length > 0 && seenEntryIds != null) seenEntryIds.Add(eid);
+                    // 續傳：已索引過的郵件只讀 EntryID 比對，不重抓內文/附件（大幅省時）
+                    bool skip = eid.Length > 0 && skipEntryIds != null && skipEntryIds.Contains(eid);
+                    if (!skip)
+                    {
+                        MailDoc doc = ExtractItem(item, folderPath, folderKind);
+                        if (doc != null) onItem(doc);
+                    }
                     count++;
                     if (progress != null && (count % 25 == 0 || totalItems == 0 || count == totalItems))
                         progress(count, totalItems);

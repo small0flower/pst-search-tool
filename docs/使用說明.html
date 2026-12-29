@@ -209,7 +209,7 @@
   <span class="tag">使 用 說 明 書</span>
   <h1>Outlook PST 搜尋工具</h1>
   <p class="sub">安裝 · 掛載 PST · 建立索引 · 搜尋郵件</p>
-  <div class="meta"><span>版本：v1.5.1</span><span>適用：Windows 7 SP1 / 10 / 11</span><span>Outlook 2007 以上</span></div>
+  <div class="meta"><span>版本：v1.6.0</span><span>適用：Windows 7 SP1 / 10 / 11</span><span>Outlook 2007 以上</span></div>
 </div>
 
 <div class="toc">
@@ -247,7 +247,7 @@
   <div class="num"><span class="dot">1</span></div>
   <div class="body">
     <h3>下載安裝程式</h3>
-    <p>開啟發佈頁面 <code>https://github.com/small0flower/pst-search-tool/releases/latest</code>，下載 <b>PstSearchTool-Setup-1.5.1.exe</b>（免登入即可下載）。</p>
+    <p>開啟發佈頁面 <code>https://github.com/small0flower/pst-search-tool/releases/latest</code>，下載 <b>PstSearchTool-Setup-1.6.0.exe</b>（免登入即可下載）。</p>
   </div>
 </div>
 <div class="step">
@@ -322,12 +322,20 @@
 <p>開啟後，<b>每次啟動程式都會自動檢查並更新索引</b>，不必每次手動按「建立/更新索引」。開啟方式：選單 <b>工具 → 啟動時自動建立/更新索引</b>（勾選＝開啟；再點一次取消勾選＝關閉，設定會記住）。</p>
 <ul>
   <li>自動更新在<b>背景執行</b>：啟動後<b>不必等索引完成，就可以直接輸入關鍵字搜尋</b>（搜尋、匯出、統計仍可使用）。</li>
-  <li>背景索引期間，「郵件來源」「資料夾」的勾選與 <span class="pill">建立/更新索引</span>／<span class="pill">完整重建索引</span> 會暫停使用；想中止可按底部 <span class="pill">取消</span>，已完成的資料夾索引會保留。</li>
+  <li>背景索引期間，「郵件來源」「資料夾」的勾選與 <span class="pill">建立/更新索引</span>／<span class="pill">完整重建索引</span> 會暫停使用；想中止可按底部 <span class="pill">取消</span>，已完成的資料夾與中斷資料夾已讀的進度都會保留（下次續傳）。</li>
   <li>正在重新索引的那個資料夾，在完成前搜尋結果可能暫時較少或未包含最新郵件；該資料夾完成後即恢復完整（其他資料夾不受影響）。</li>
   <li>增量判斷以<b>每個資料夾的郵件數</b>為準：新增、刪除、搬移都會改變來源／目的資料夾的數量，因此只重讀有變化的資料夾。<b>Outlook 開啟 PST 造成的檔案修改時間變動，不會再讓所有資料夾被重掃</b>。</li>
   <li>自動更新時<b>不會跳出確認視窗</b>；若啟動時沒有勾選任何存放區，會自動略過並在狀態列提示。</li>
   <li>索引範圍仍以「最後一次勾選的資料夾」為準；第一次使用或郵件大幅變動時，仍建議手動按一次 <span class="pill">完整重建索引</span>。</li>
   <li>此功能只在<b>啟動程式時</b>檢查一次；程式開著期間收到的信不會自動偵測，需要時請再按 <span class="pill">建立/更新索引</span>。</li>
+</ul>
+
+<h3>中斷與續傳（按「取消」或關閉程式）</h3>
+<ul>
+  <li>索引會<b>逐批存檔</b>：每讀約 2000 封就提交一次進度；按下 <span class="pill">取消</span> 或關閉程式時，也會先把目前批次已讀的郵件存下來。</li>
+  <li>下次再按 <span class="pill">建立/更新索引</span>（或開啟「啟動時自動更新」）時：<b>已完成的資料夾直接略過，中斷的資料夾從中斷處續傳</b>。已讀過的郵件只比對 EntryID 快速略過，不重讀內文與附件，所以大型資料夾也能分次慢慢完成。</li>
+  <li>關閉程式時會先等待目前索引批次收尾存檔（最多約 8 秒）再關閉資料庫。若程式當機或被強制結束，最多遺失最後一個存檔點之後的進度（約 2000 封），下次仍會續傳。</li>
+  <li><span class="pill">完整重建索引</span> 會刻意清掉該資料夾索引、再從頭重讀；中斷後若又按完整重建，仍會重新開始（要續傳請用「建立/更新索引」）。</li>
 </ul>
 
 <h2>8　搜尋郵件</h2>
@@ -357,6 +365,7 @@
   <tr><th style="width:36%">狀況</th><th>處理</th></tr>
   <tr><td>不想每次手動按建立索引</td><td>選單 <b>工具 → 啟動時自動建立/更新索引</b> 勾選即可；之後每次啟動程式會自動增量更新。</td></tr>
   <tr><td>啟動後自動索引時還能搜尋嗎</td><td>可以。自動索引在<b>背景</b>執行，搜尋、匯出、統計仍可使用；只有來源／資料夾設定與索引按鈕會暫停，直到索引完成或按「取消」。</td></tr>
+  <tr><td>關閉程式後再開要重新索引嗎</td><td>不用全部重來。已完成的資料夾會略過；中斷的資料夾保留已讀進度，下次從中斷處續傳（每約 2000 封存檔一次，關閉時也會存檔）。只有按 <span class="pill">完整重建索引</span> 才會從頭開始。</td></tr>
   <tr><td>剛收到的新信搜尋不到</td><td>再按 <span class="pill">建立/更新索引</span>。</td></tr>
   <tr><td>取消勾選的資料夾還是搜得到</td><td>再按 <span class="pill">建立/更新索引</span>，索引才會更新。 （或按 <span class="pill">完整重建索引</span>）</td></tr>
   <tr><td>看不到某個 PST</td><td>按 <span class="pill">重新整理來源</span>；外掛 PST 需先 <span class="pill">瀏覽…</span> 掛載。</td></tr>
@@ -370,6 +379,7 @@
 <ul>
   <li>只搜尋<b>已建立索引</b>的郵件（最後一次建立索引時勾選的資料夾範圍）。</li>
   <li>「啟動時自動建立/更新索引」以<b>背景</b>方式執行、不影響搜尋，但僅於<b>啟動程式時</b>執行一次（不是即時監控）；程式執行中新增的郵件需手動再按「建立/更新索引」。</li>
+  <li>索引中斷（取消／關閉／當機／強制結束）後再開會續傳；但若程式當機，最多會遺失上一個自動存檔點之後約 2000 封的進度（下次會補讀）。</li>
   <li>單一字元查詢會較慢（仍可搜尋）。</li>
   <li>介面文字僅在繁體／簡體之間切換；搜尋的郵件內容維持原樣。</li>
   <li>索引與設定都只會留在本機，不會上傳。</li>
@@ -377,7 +387,7 @@
 </ul>
 
 <div class="footer">
-  Outlook PST 搜尋工具 v1.5.1 使用說明 · 下載與版本資訊：<code>https://github.com/small0flower/pst-search-tool/releases</code>
+  Outlook PST 搜尋工具 v1.6.0 使用說明 · 下載與版本資訊：<code>https://github.com/small0flower/pst-search-tool/releases</code>
 </div>
 
 </body>
